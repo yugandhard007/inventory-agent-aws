@@ -1,102 +1,145 @@
-# Inventory Planning Agent — AWS edition
+# Inventory Planning Agent on AWS
 
+An LLM agent that tells a planner **what to reorder, when, and how much**, backed by real inventory maths rather than the model's guesses. Chat UI on Gradio, FastAPI backend, OpenAI tool calling, SQLite on EFS, deployed to **AWS ECS Fargate** with CloudFormation and a GitHub Actions pipeline (OIDC, no stored AWS keys).
 
-AI-powered reorder assistant: Gradio chat UI → FastAPI backend → LangChain agent
-(OpenAI) with two tools (DB lookup + reorder calculator) → SQLite on a persistent
-EFS volume. Deployed on **AWS ECS Fargate** with one CloudFormation stack per version.
+**Headline result (365-day back-test, 40 SKUs):** the agent's reorder policy keeps the same service as the simple rule it replaces (99.7 % vs 99.6 % fill rate) while holding **78 % less inventory** ($98k vs $448k) and cutting holding plus ordering cost by **77 %**.
 
-**New here? Open `docs/index.html` in a browser.** The learner guide explains the agent, every AWS service,
-the manual deployment and the CI/CD pipeline, with analogies, worked examples and quizzes.
+![Back-test: service vs inventory held](docs/assets/backtest.png)
 
+## How it works
+
+```mermaid
+flowchart LR
+    U[Planner] -->|HTTP| ALB[Application Load Balancer]
+    ALB --> FE[Gradio UI<br/>Fargate task :7860]
+    FE -->|X-API-Key, private DNS| BE[FastAPI + agent loop<br/>Fargate task :8000]
+    BE <-->|tool calls| LLM[(OpenAI<br/>gpt-4o-mini)]
+    BE --> T[Tools]
+    T --> P[planning.py<br/>safety stock, ROP, EOQ]
+    T --> DB[(SQLite on EFS<br/>SKUs, stock, 3 yrs demand,<br/>request log)]
+    GH[GitHub Actions] -->|OIDC role| CFN[CloudFormation stack]
+    CFN -.creates.-> ALB & FE & BE & DB
 ```
-Browser ──HTTP──▶ ALB (public) ──▶ frontend task :7860 (Gradio)
-                                        │ http://backend.inventory-<ver>.local:8000  (private DNS, VPC only)
-                                        ▼
-                                  backend task :8000 (FastAPI + LangChain agent) ──▶ OpenAI API
-                                        │
-                                        ▼
-                                  EFS volume  /app/data/inventory.db  (persists across restarts)
-```
 
-## Layout
+1. The planner asks a question ("Which beverages need ordering this week?").
+2. The agent (`backend/agent.py`, a short explicit loop over the Chat Completions API) picks tools. **Every number in the answer comes from a tool**; the prompt forbids invented figures and the eval checks for it.
+3. Tools (`backend/tools.py`) read SKU master data, stock and daily sales history from SQLite and call the planning maths.
+4. Each request is logged with latency, tokens and the tools used; `GET /metrics` reports p50/p95 latency and average tokens.
 
-| Path | What |
+### Agent tools
+
+| Tool | Answers |
 |---|---|
-| `backend/` | FastAPI API + LangChain tool-calling agent (`agent.py`, `api.py`, `tools/`) |
-| `frontend/` | Gradio UI (`app.py`) |
-| `db/schema.sql` | SQLite schema (inventory + sessions tables) |
-| `infra/inventory-stack.yaml` | CloudFormation: VPC, security groups, EFS, ECS cluster, Cloud Map, ALB, IAM, logs, 2 Fargate services |
-| `infra/github-oidc.yaml` | One-time IAM role + OIDC provider so GitHub Actions can deploy without stored keys |
-| `.github/workflows/` | `deploy.yml` (push to main → full deployment), `destroy.yml` (manual teardown with confirmation) |
-| `docs/` | Learner guide as self-contained HTML pages: `index.html` (start here), `01-understand-the-system.html`, `02-deploy-by-hand.html`, `03-automate-with-github-actions.html` |
-| `docker-compose.yaml` | Local run |
+| `recommend_reorder(sku_id, service_level)` | Order now? How many (EOQ, rounded to supplier MOQ)? Order value, reorder point, days of cover |
+| `list_at_risk_skus(category?)` | Everything below its reorder point, most urgent first |
+| `get_demand_stats(sku_id, window_days)` | Mean, spread, last-7-day level, trend, share of zero-sale days |
+| `get_sku(sku_id)` | Supplier, lead time, costs, MOQ, on hand, on order |
+| `calculate_reorder_manual(...)` | What-if questions with the user's own numbers |
+
+### The planning maths (`backend/planning.py`)
+
+Continuous-review (s, Q) policy, re-estimated from the last 90 days of sales:
+
+- **Safety stock** `SS = z · sqrt(L·σd² + d²·σL²)`: covers both demand noise and supplier lead-time noise, sized to a chosen service level.
+- **Reorder point** `s = d·L + SS`, compared against the *inventory position* (on hand + on order).
+- **Order quantity** `Q = EOQ = sqrt(2·D·S / H)`, rounded up to the supplier's minimum order quantity.
+
+## Results
+
+### Policy back-test (`evals/backtest.py`)
+
+Day-by-day simulation of the final 365 days for all 40 SKUs, with lost sales on stock-outs and random supplier lead times. Parameters are re-estimated daily from the trailing 90 days only, so there is no look-ahead. All policies see identical demand and identical lead-time draws.
+
+| Policy | Mean fill rate | Worst-10 % SKU fill rate | Stock-out days | Orders | Avg inventory held | Holding + ordering cost |
+|---|---:|---:|---:|---:|---:|---:|
+| A: starter rule (fixed 2-day buffer, ignores stock on order) | 99.6 % | 98.9 % | 46 | 1,400 | $448k | $186k |
+| B: starter rule, on-order bug fixed | 95.0 % | 91.1 % | 676 | 1,563 | $35k | $92k |
+| C: (s,Q) at 90 % service | 99.2 % | 97.5 % | 122 | 384 | $89k | $40k |
+| **C: (s,Q) at 95 % service (default)** | **99.5 %** | **98.1 %** | **79** | **385** | **$93k** | **$41k** |
+| C: (s,Q) at 98 % service | 99.7 % | 99.1 % | 47 | 391 | $98k | $43k |
+
+What this shows: the starter rule only looked good because it ignored stock already on order, so it re-ordered every day during the lead time and buried the problem under $448k of stock. Fixing that bug alone exposes how thin a fixed buffer is (95 % fill, 676 stock-out days). Sizing safety stock from measured variability and ordering in economic batches gets both: high service and low capital. The service level is a dial the planner can turn (90 to 98 % above).
+
+### Agent evaluation (`evals/run_agent_evals.py`)
+
+26 cases across five question types (reorder decisions, at-risk lists, demand questions, what-ifs, unknown SKUs). The expected answer for each case is computed from the tools, so the score checks that the agent chose the right tool **and** reported its numbers faithfully. Every answer is saved for manual review.
+
+| Model | Tool accuracy | Answer accuracy | Latency p50 / p95 | Tokens per query (in / out) | Cost per 1k queries |
+|---|---:|---:|---:|---:|---:|
+| gpt-4o-mini | _pending run_ | | | | |
+
+### AWS cost (us-east-1, default stack, idle)
+
+| Resource | Size | ≈ $/month |
+|---|---|---:|
+| Fargate backend | 1 vCPU, 2 GB | 36 |
+| Fargate frontend | 0.5 vCPU, 1 GB | 18 |
+| Application Load Balancer | 1 ALB, low traffic | 17 to 20 |
+| Public IPv4 addresses | 2 tasks + ALB in 2 AZs | 15 |
+| EFS, CloudWatch Logs (7-day), ECR | < 1 GB each | ~1 |
+| **Total** | | **≈ 87 (≈ $0.12 per hour)** |
+
+Rates: Fargate $0.0405 per vCPU-hour and $0.00445 per GB-hour, ALB $0.0225 per hour plus $0.008 per LCU-hour (AWS pricing pages, Dec 2026). The backend does no model inference, so 0.5 vCPU / 1 GB would cut about $18. For a portfolio demo, deploy, record, and tear down: a two-hour session costs well under $1. LLM cost is in the eval table above.
+
+## Run it locally
+
+```bash
+cp .env.example .env              # add OPENAI_API_KEY and a long random API_KEY
+docker compose up --build         # UI http://localhost:7860, API http://localhost:8000/docs
+```
+
+Without Docker:
+
+```bash
+pip install -r backend/requirements.txt -r frontend/requirements.txt -r requirements-dev.txt
+cd backend && python init_db.py && uvicorn api:app --port 8000      # terminal 1
+cd frontend && BACKEND_URL=http://localhost:8000 python app.py       # terminal 2
+```
+
+Tests, evals and the back-test:
+
+```bash
+pytest -q                                   # planning maths, tools, API (no API key needed)
+python evals/backtest.py                    # policy comparison, writes evals/results/ and the chart
+python evals/run_agent_evals.py             # real model run, needs OPENAI_API_KEY
+python evals/run_agent_evals.py --fake      # harness check only (used in CI)
+```
 
 ## Deploy to AWS
 
-Follow **`docs/02-deploy-by-hand.html`** (open it in a browser) — 11 steps, all AWS CLI, each explained. Short version:
+One-time: create the GitHub OIDC role (`infra/github-oidc.yaml`), then set the repo variables and secrets. After that every push to `main` runs lint, tests, the eval harness and the back-test, then builds both images, pushes them to ECR, stores secrets in SSM Parameter Store and deploys the CloudFormation stack. Step-by-step commands, including a manual deploy and teardown: [docs/deploy.md](docs/deploy.md).
 
-```bash
-VERSION=v1; REGION=us-east-1
-ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
-ECR=$ACCOUNT_ID.dkr.ecr.$REGION.amazonaws.com
+## Data
 
-# secrets (once)
-aws ssm put-parameter --name /inventory/openai-api-key --type SecureString --value "$OPENAI_API_KEY" --overwrite --region $REGION
-aws ssm put-parameter --name /inventory/api-key        --type SecureString --value "$API_KEY"        --overwrite --region $REGION
+`data/` holds a reproducible catalogue made by `data/generate_demand.py` (seeded): 40 SKUs across five categories, three years of daily sales with trend, weekly and yearly seasonality, promotions and some slow intermittent items, plus supplier lead times (mean and spread), unit, ordering and holding costs, MOQs and a current stock snapshot. It is synthetic, so the back-test shows how the policies behave, not a forecast for a real business. Swapping in real data means loading the same three CSV shapes.
 
-# images
-aws ecr get-login-password --region $REGION | docker login --username AWS --password-stdin $ECR
-docker build --platform linux/amd64 -f backend/Dockerfile  -t $ECR/inventory-backend:$VERSION  . && docker push $ECR/inventory-backend:$VERSION
-docker build --platform linux/amd64 -f frontend/Dockerfile -t $ECR/inventory-frontend:$VERSION . && docker push $ECR/inventory-frontend:$VERSION
+## Repository layout
 
-# everything else
-aws cloudformation deploy --region $REGION --stack-name inventory-stack-$VERSION \
-  --template-file infra/inventory-stack.yaml --capabilities CAPABILITY_IAM --disable-rollback --no-fail-on-empty-changeset \
-  --parameter-overrides Version=$VERSION BackendImage=$ECR/inventory-backend:$VERSION FrontendImage=$ECR/inventory-frontend:$VERSION
-
-# cleanup (removes every resource of this version)
-aws cloudformation delete-stack --stack-name inventory-stack-$VERSION --region $REGION
+```
+backend/      FastAPI app, agent loop, tools, planning maths, Dockerfile
+frontend/     Gradio UI and Dockerfile
+db/           SQLite schema
+data/         seeded data generator and CSVs
+evals/        policy back-test, agent eval cases and runner, results
+tests/        pytest: planning maths, tools, API
+infra/        CloudFormation: VPC, ALB, ECS Fargate, EFS, Cloud Map, IAM, logs; GitHub OIDC role
+.github/      CI (lint, tests, evals) and deploy / destroy workflows
 ```
 
-## Deploy with GitHub Actions (push to deploy)
+## Design choices
 
-`.github/workflows/deploy.yml` runs the same steps on every push to `main`: build → push to ECR
-(tag = commit SHA) → secrets to SSM → `cloudformation deploy` → smoke test → URL in the run summary.
-Authentication is GitHub OIDC → IAM role (no AWS keys in GitHub). Full walkthrough and explainer:
-**`docs/03-automate-with-github-actions.html`**. One-time setup in short:
+- **Plain tool loop instead of a framework agent.** About 60 lines, easy to trace and test; a scripted fake client drives the same loop in CI.
+- **Maths outside the model.** The LLM chooses tools and explains; it never computes quantities. That keeps answers auditable and makes the eval meaningful.
+- **SQLite on EFS with one worker.** Fine for a single-team tool and keeps the stack cheap. Next step for multi-user write load: RDS Postgres or DynamoDB.
+- **Secrets** live in SSM Parameter Store and are injected into the task at start; GitHub deploys through an OIDC role with no long-lived AWS keys.
 
-```bash
-# 1. AWS: create the role GitHub may assume (once)
-aws cloudformation deploy --region us-east-1 --stack-name github-oidc-inventory-agent \
-  --template-file infra/github-oidc.yaml --capabilities CAPABILITY_NAMED_IAM \
-  --parameter-overrides GitHubRepo=<owner>/inventory-agent-aws
-aws cloudformation describe-stacks --region us-east-1 --stack-name github-oidc-inventory-agent \
-  --query "Stacks[0].Outputs[?OutputKey=='DeployRoleArn'].OutputValue" --output text
+## What I'd do next
 
-# 2. GitHub: Settings -> Secrets and variables -> Actions
-#    variables: AWS_ROLE_ARN (from above), AWS_REGION=us-east-1, DEPLOY_VERSION=v1, OPENAI_MODEL=gpt-4o-mini
-#    secrets:   OPENAI_API_KEY, API_KEY
+- Demand forecasting (seasonal model per SKU) instead of a trailing mean, scored on the same back-test.
+- Multi-SKU order consolidation per supplier to share ordering cost.
+- Human approval step: the agent drafts purchase orders, a planner confirms.
+- Tracing (OpenTelemetry or LangSmith) and an input guardrail for off-topic requests.
 
-# 3. push to main (or Actions -> "Deploy to AWS" -> Run workflow)
-```
+## Credits
 
-Tear down: **Actions → "Destroy AWS deployment" → Run workflow** (type `DELETE`), then delete the
-`github-oidc-inventory-agent` stack from your laptop.
-
-## Run locally
-
-```bash
-cp .env.example .env            # fill in OPENAI_API_KEY and API_KEY
-docker compose up --build       # UI on http://localhost:7860, API on http://localhost:8000
-```
-
-## What changed vs. the Azure version
-
-- **LLM:** Groq / Llama 3.3 → **OpenAI** (`langchain-openai`, model via `OPENAI_MODEL`, default `gpt-4o-mini`).
-- **Volume path:** persistent volume now mounts at `/app/data` (was `/app/db`). Mounting at `/app/db`
-  hides `schema.sql` that ships in the image and crashes `init_db` on a real cloud mount.
-- **Health check:** uses `python -c urllib` instead of `curl` (not installed in `python:3.11-slim`).
-- **Seeding:** sample SKUs are inserted only if missing (`INSERT OR IGNORE`), so edits survive restarts.
-- **Errors:** `/chat` returns HTTP 502 with the agent/LLM error text instead of a bare 500.
-- **Gradio:** pinned to `>=6,<7` (6.x removed the `type=` argument on `Chatbot`).
-- Azure App Service `startup.sh` files removed; `infra/` CloudFormation added.
+Started from a starter template that provided the FastAPI and Gradio skeleton, a two-tool demo agent, and the CloudFormation and GitHub Actions deployment. My additions: the planning model and its back-test, the demand and supplier data, the new tool set and agent loop, the eval harness, request-level latency and token logging, tests and CI, and the fixes listed in the commit history.
