@@ -1,81 +1,94 @@
+"""Tool-calling agent: a short, explicit loop over the OpenAI Chat Completions API.
+
+The model decides which tools to call; every number in the answer comes from a tool.
+Each run returns a trace (tool calls, latency, tokens) that the API logs per request.
+"""
+from __future__ import annotations
+
+import json
 import os
-from dotenv import load_dotenv
-from langchain_openai import ChatOpenAI
-from langchain.agents import AgentExecutor, create_tool_calling_agent
-from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
-from langchain_core.messages import HumanMessage, AIMessage
+import time
+from dataclasses import dataclass, field
+from typing import Any
 
-from tools.reorder_calculator import calculate_reorder
-from tools.inventory_lookup import lookup_inventory
+import tools
 
-load_dotenv()
+MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+MAX_STEPS = 6
 
-SYSTEM_PROMPT = """You are an expert Inventory Planning Agent. Your job is to help users manage inventory and decide when and how much to reorder.
+SYSTEM_PROMPT = """You are an inventory planning assistant for a consumer-goods distributor.
+You help planners decide what to reorder, when, and how much.
 
-You have access to two tools:
-1. lookup_inventory — retrieves live inventory data from the database for a given SKU.
-2. calculate_reorder — computes whether a reorder is needed and the recommended quantity.
-
-Guidelines:
-- Always look up the SKU from the database first if the user mentions one.
-- Use calculate_reorder with the actual numbers (from DB or user input).
-- Explain your reasoning clearly and in plain English.
-- If information is missing (e.g., demand, lead time), ask the user for it.
-- Keep responses concise but actionable.
+Rules:
+- Never invent numbers. Get every figure from a tool.
+- If the user names a SKU, use recommend_reorder for reorder questions and get_demand_stats for demand questions.
+- For "what should I order / what is at risk" questions across the catalogue, use list_at_risk_skus.
+- If the user gives their own numbers instead of a SKU, use calculate_reorder_manual.
+- If a SKU is not found, say so and do not guess.
+- Answer in plain English: the decision first, then quantity and order value, then the one or two numbers that drive it
+  (reorder point, days of cover vs lead time). Keep it under 120 words unless asked for detail.
 """
 
-TOOLS = [lookup_inventory, calculate_reorder]
 
-# OpenAI model used by the agent. gpt-4o-mini is the cheapest model with
-# reliable tool calling; set OPENAI_MODEL=gpt-4.1-mini for higher quality.
-OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+@dataclass
+class AgentResult:
+    answer: str
+    tool_calls: list[dict] = field(default_factory=list)  # [{"name":..., "args":..., "result":...}]
+    latency_ms: int = 0
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    model: str = MODEL
 
-
-def build_agent() -> AgentExecutor:
-    llm = ChatOpenAI(
-        model=OPENAI_MODEL,
-        temperature=0,
-        api_key=os.getenv("OPENAI_API_KEY"),
-        timeout=45,
-        max_retries=2,
-    )
-
-    prompt = ChatPromptTemplate.from_messages([
-        ("system", SYSTEM_PROMPT),
-        MessagesPlaceholder(variable_name="chat_history"),
-        ("human", "{input}"),
-        MessagesPlaceholder(variable_name="agent_scratchpad"),
-    ])
-
-    agent = create_tool_calling_agent(llm, TOOLS, prompt)
-    return AgentExecutor(agent=agent, tools=TOOLS, verbose=True, max_iterations=6)
+    @property
+    def tool_names(self) -> list[str]:
+        return [c["name"] for c in self.tool_calls]
 
 
-# Module-level singleton
-_executor: AgentExecutor | None = None
+_client = None
 
 
-def get_executor() -> AgentExecutor:
-    global _executor
-    if _executor is None:
-        _executor = build_agent()
-    return _executor
+def get_client():
+    global _client
+    if _client is None:
+        from openai import OpenAI
+        _client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"), timeout=45, max_retries=2)
+    return _client
 
 
-def chat(query: str, history: list[dict] | None = None) -> str:
-    """
-    Run the agent with optional conversation history.
+def run(query: str, history: list[dict] | None = None, client: Any = None, model: str | None = None) -> AgentResult:
+    client = client or get_client()
+    model = model or MODEL
+    messages: list[dict] = [{"role": "system", "content": SYSTEM_PROMPT}]
+    for m in history or []:
+        if m.get("role") in ("user", "assistant") and m.get("content"):
+            messages.append({"role": m["role"], "content": m["content"]})
+    messages.append({"role": "user", "content": query})
 
-    history: list of {"role": "user"|"assistant", "content": "..."} dicts
-    """
-    executor = get_executor()
-
-    lc_history = []
-    for msg in (history or []):
-        if msg["role"] == "user":
-            lc_history.append(HumanMessage(content=msg["content"]))
-        elif msg["role"] == "assistant":
-            lc_history.append(AIMessage(content=msg["content"]))
-
-    result = executor.invoke({"input": query, "chat_history": lc_history})
-    return result["output"]
+    result = AgentResult(answer="", model=model)
+    t0 = time.perf_counter()
+    for _ in range(MAX_STEPS):
+        resp = client.chat.completions.create(model=model, messages=messages, tools=tools.SCHEMAS,
+                                              temperature=0)
+        if getattr(resp, "usage", None):
+            result.prompt_tokens += resp.usage.prompt_tokens
+            result.completion_tokens += resp.usage.completion_tokens
+        msg = resp.choices[0].message
+        if not msg.tool_calls:
+            result.answer = msg.content or ""
+            break
+        messages.append({"role": "assistant", "content": msg.content,
+                         "tool_calls": [{"id": tc.id, "type": "function",
+                                         "function": {"name": tc.function.name, "arguments": tc.function.arguments}}
+                                        for tc in msg.tool_calls]})
+        for tc in msg.tool_calls:
+            try:
+                args = json.loads(tc.function.arguments or "{}")
+            except json.JSONDecodeError:
+                args = {}
+            out = tools.call(tc.function.name, args)
+            result.tool_calls.append({"name": tc.function.name, "args": args, "result": out})
+            messages.append({"role": "tool", "tool_call_id": tc.id, "content": json.dumps(out, default=str)})
+    else:
+        result.answer = "I could not finish this within the step limit. Please narrow the question."
+    result.latency_ms = int((time.perf_counter() - t0) * 1000)
+    return result

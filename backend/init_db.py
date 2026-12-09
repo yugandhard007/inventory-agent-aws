@@ -1,6 +1,6 @@
-"""Run this once to initialize the database and seed sample data."""
+"""Create the schema and load the seed data. Safe to run on every start."""
 import db_client
 
 db_client.init_db()
-db_client.seed_sample_data()
-print("Database initialized and seeded at:", db_client.DB_PATH)
+seeded = db_client.seed_if_empty()
+print(("Seeded" if seeded else "Already seeded"), "database at", db_client.DB_PATH)

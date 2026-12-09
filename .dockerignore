@@ -9,6 +9,9 @@ dist/
 build/
 .env
 db/inventory.db
+data/*.db
+evals/
+tests/
 .git/
 *.md
 .DS_Store
