@@ -1,0 +1,19 @@
+{
+  "model": "claude-haiku-5-5",
+  "cases": 26,
+  "tool_accuracy": 1.0,
+  "answer_accuracy": 0.962,
+  "end_to_end_pass": 0.962,
+  "latency_ms_p50": 2240,
+  "latency_ms_p95": 3778,
+  "avg_prompt_tokens": 3450,
+  "avg_completion_tokens": 355,
+  "est_cost_per_1k_queries_usd": 0.52,
+  "pass_by_kind": {
+    "reorder_decision": "13/14",
+    "at_risk": "4/4",
+    "demand": "3/3",
+    "manual": "3/3",
+    "not_found": "2/2"
+  }
+}

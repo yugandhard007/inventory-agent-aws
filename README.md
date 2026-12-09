@@ -13,7 +13,7 @@ flowchart LR
     U[Planner] -->|HTTP| ALB[Application Load Balancer]
     ALB --> FE[Gradio UI<br/>Fargate task :7860]
     FE -->|X-API-Key, private DNS| BE[FastAPI + agent loop<br/>Fargate task :8000]
-    BE <-->|tool calls| LLM[(OpenAI<br/>gpt-4o-mini)]
+    BE <-->|tool calls| LLM[(LLM via OpenAI-compatible API<br/>gpt-4o-mini or Claude)]
     BE --> T[Tools]
     T --> P[planning.py<br/>safety stock, ROP, EOQ]
     T --> DB[(SQLite on EFS<br/>SKUs, stock, 3 yrs demand,<br/>request log)]
@@ -66,7 +66,9 @@ What this shows: the starter rule only looked good because it ignored stock alre
 
 | Model | Tool accuracy | Answer accuracy | Latency p50 / p95 | Tokens per query (in / out) | Cost per 1k queries |
 |---|---:|---:|---:|---:|---:|
-| gpt-4o-mini | _pending run_ | | | | |
+| claude-haiku-5-5 (via the OpenAI-compatible endpoint) | 26/26 (100 %) | 25/26 as run, 26/26 re-graded | 2.2 s / 3.8 s | 3,450 / 355 | $0.52 |
+
+Run on 9 Dec 2026 from a laptop. The one miss in the original grading was a grader gap, not an agent error: the answer for SKU040 was correct ("No, don't order SKU040 yet", position 46 vs reorder point 29.4), but the grader did not recognise "don't order" as a no-reorder phrase. The phrase list was fixed and the saved answers re-graded offline with `--rescore`, without calling the model again. Cost uses $0.10 / $0.50 per million input / output tokens; latency includes the tool calls. Raw answers: `evals/results/agent_eval_claude-haiku-5-5.jsonl`.
 
 ### AWS cost (us-east-1, default stack, idle)
 
@@ -85,6 +87,7 @@ Rates: Fargate $0.0405 per vCPU-hour and $0.00445 per GB-hour, ALB $0.0225 per h
 
 ```bash
 cp .env.example .env              # add OPENAI_API_KEY and a long random API_KEY
+                                  # any OpenAI-compatible endpoint works: set OPENAI_BASE_URL and OPENAI_MODEL
 docker compose up --build         # UI http://localhost:7860, API http://localhost:8000/docs
 ```
 
@@ -102,6 +105,7 @@ Tests, evals and the back-test:
 pytest -q                                   # planning maths, tools, API (no API key needed)
 python evals/backtest.py                    # policy comparison, writes evals/results/ and the chart
 python evals/run_agent_evals.py             # real model run, needs OPENAI_API_KEY
+python evals/run_agent_evals.py --rescore evals/results/agent_eval_<model>.jsonl   # re-grade saved answers
 python evals/run_agent_evals.py --fake      # harness check only (used in CI)
 ```
 

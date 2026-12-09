@@ -6,6 +6,7 @@ decision and numbers faithfully, rather than inventing its own.
 
   python evals/run_agent_evals.py                 # real model, needs OPENAI_API_KEY
   python evals/run_agent_evals.py --fake          # scripted model, checks the harness only (CI)
+  python evals/run_agent_evals.py --rescore FILE  # re-grade saved answers without calling a model
 
 Writes evals/results/agent_eval_<model>.jsonl (every answer, for manual review) and
 prints a summary: tool accuracy, answer accuracy, latency p50/p95, tokens and cost per query.
@@ -29,7 +30,7 @@ import agent  # noqa: E402
 import db_client  # noqa: E402
 import tools  # noqa: E402
 
-NO_REORDER = ("no reorder", "not need", "no need", "don't need", "do not need", "not required",
+NO_REORDER = ("no reorder", "don't order", "do not order", "not need", "no need", "don't need", "do not need", "not required",
               "no immediate", "above the reorder point", "above its reorder point", "not yet", "hold off",
               "no order", "not necessary", "doesn't need", "does not need", "no action")
 NOT_FOUND = ("not found", "no record", "doesn't exist", "does not exist", "couldn't find", "could not find",
@@ -95,7 +96,7 @@ class FakeClient:
                                                                                 tool_calls=tool_calls))],
                                usage=usage)
 
-    def _create(self, model, messages, tools, temperature):  # noqa: ARG002
+    def _create(self, model, messages, tools, **_kwargs):  # noqa: ARG002
         last = messages[-1]
         if last["role"] == "tool":
             out = json.loads(last["content"])
@@ -133,12 +134,25 @@ def main() -> int:
     ap.add_argument("--fake", action="store_true", help="scripted model, no API calls")
     ap.add_argument("--model", default=os.getenv("OPENAI_MODEL", "gpt-4o-mini"))
     ap.add_argument("--price-in", type=float, default=0.15, help="USD per 1M input tokens (check current pricing)")
+    ap.add_argument("--rescore", help="re-grade a saved agent_eval_*.jsonl without calling a model")
     ap.add_argument("--price-out", type=float, default=0.60, help="USD per 1M output tokens (check current pricing)")
     args = ap.parse_args()
 
     Path(os.environ["DB_PATH"]).parent.mkdir(parents=True, exist_ok=True)
     db_client.init_db()
     db_client.seed_if_empty()
+    if args.rescore:
+        cases = {json.loads(x)["id"]: json.loads(x) for x in (ROOT / "evals" / "agent_cases.jsonl").read_text().splitlines() if x}
+        saved = [json.loads(x) for x in Path(args.rescore).read_text().splitlines() if x]
+        ok = 0
+        for r in saved:
+            c = cases[r["id"]]
+            t, a, why = score(c, expected(c), r["answer"], r["tools"])
+            ok += t and a
+            if not (t and a):
+                print(f"FAIL {r['id']}: {why}")
+        print(f"rescored end-to-end pass: {ok}/{len(saved)}")
+        return 0
     client = FakeClient() if args.fake else None
     model = "fake" if args.fake else args.model
 

@@ -14,6 +14,8 @@ from typing import Any
 import tools
 
 MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+# Optional. Some newer models reject an explicit temperature, so it is only sent when set.
+TEMPERATURE = os.getenv("LLM_TEMPERATURE")
 MAX_STEPS = 6
 
 SYSTEM_PROMPT = """You are an inventory planning assistant for a consumer-goods distributor.
@@ -51,6 +53,7 @@ def get_client():
     global _client
     if _client is None:
         from openai import OpenAI
+        # OPENAI_BASE_URL (read by the SDK) points this at any OpenAI-compatible endpoint
         _client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"), timeout=45, max_retries=2)
     return _client
 
@@ -67,8 +70,8 @@ def run(query: str, history: list[dict] | None = None, client: Any = None, model
     result = AgentResult(answer="", model=model)
     t0 = time.perf_counter()
     for _ in range(MAX_STEPS):
-        resp = client.chat.completions.create(model=model, messages=messages, tools=tools.SCHEMAS,
-                                              temperature=0)
+        kwargs = {"temperature": float(TEMPERATURE)} if TEMPERATURE else {}
+        resp = client.chat.completions.create(model=model, messages=messages, tools=tools.SCHEMAS, **kwargs)
         if getattr(resp, "usage", None):
             result.prompt_tokens += resp.usage.prompt_tokens
             result.completion_tokens += resp.usage.completion_tokens
