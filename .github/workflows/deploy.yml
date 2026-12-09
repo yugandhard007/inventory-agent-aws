@@ -1,5 +1,5 @@
 # =============================================================================
-# Deploy to AWS — the CI/CD version of docs/02-deploy-by-hand.html
+# Deploy to AWS — the CI/CD version of docs/deploy.md
 #
 #   push to main  ──▶  build images ──▶ push to ECR ──▶ secrets to SSM
 #                 ──▶  aws cloudformation deploy (network, EFS, ECS, ALB, services)
@@ -22,6 +22,7 @@ on:
       - "backend/**"
       - "frontend/**"
       - "db/**"
+      - "data/*.csv"
       - "infra/inventory-stack.yaml"
       - ".github/workflows/deploy.yml"
   workflow_dispatch:
@@ -41,7 +42,11 @@ env:
   OPENAI_MODEL: ${{ vars.OPENAI_MODEL || 'gpt-4o-mini' }}
 
 jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
   deploy:
+    needs: test
     name: Build, push and deploy
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -58,7 +63,7 @@ jobs:
           [ -z "$OPENAI_API_KEY" ] && missing="$missing OPENAI_API_KEY(secret)"
           [ -z "$API_KEY" ]        && missing="$missing API_KEY(secret)"
           if [ -n "$missing" ]; then
-            echo "::error::Missing repository configuration:$missing. See docs/03-automate-with-github-actions.html, section 'One-time setup'."
+            echo "::error::Missing repository configuration:$missing. See docs/deploy.md, section 'GitHub Actions'."
             exit 1
           fi
           echo "Region: $AWS_REGION | Version: $VERSION | Model: $OPENAI_MODEL"
@@ -194,4 +199,4 @@ jobs:
             aws logs tail "/ecs/$CLUSTER/$svc" --since 30m 2>/dev/null | tail -80 || echo "(no log group)"
             echo "::endgroup::"
           done
-          echo "See docs/02-deploy-by-hand.html -> Troubleshooting for the fix matching the error above."
+          echo "See docs/deploy.md -> Troubleshooting."

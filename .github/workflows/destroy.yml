@@ -13,7 +13,7 @@ on:
         required: true
         default: "v1"
       delete_shared:
-        description: "Also delete the shared ECR repositories and SSM secrets (end of course)"
+        description: "Also delete the shared ECR repositories and SSM secrets (full clean-up)"
         type: boolean
         default: false
       confirm:

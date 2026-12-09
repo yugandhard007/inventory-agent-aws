@@ -1,13 +1,13 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >
-  Inventory Planning Agent - one versioned deployment (the AWS equivalent of an
-  Azure resource group). Creates: VPC + 2 public subnets, security groups,
+  Inventory Planning Agent - one self-contained deployment per version.
+  Creates: VPC + 2 public subnets, security groups,
   EFS (persistent SQLite), ECS Fargate cluster, Cloud Map private DNS for the
   internal backend, public ALB for the Gradio frontend, IAM roles, log groups.
   Delete this stack to remove every resource it created.
 
 # ---------------------------------------------------------------------------
-# Parameters - all passed from the CLI (see docs/02-deploy-by-hand.html)
+# Parameters - all passed from the CLI (see docs/deploy.md)
 # ---------------------------------------------------------------------------
 Parameters:
   Version:
@@ -75,8 +75,7 @@ Parameters:
 Resources:
 
   # =========================================================================
-  # 1. Network - private environment for this version (like a Container Apps
-  #    environment). Two public subnets (ALB needs two AZs). No NAT gateway:
+  # 1. Network - an isolated VPC for this version. Two public subnets (ALB needs two AZs). No NAT gateway:
   #    tasks get a public IP for outbound (ECR pull, OpenAI) but security
   #    groups block ALL inbound except what is listed below.
   # =========================================================================
@@ -218,7 +217,7 @@ Resources:
           Value: !Sub inventory-${Version}-efs-sg
 
   # =========================================================================
-  # 3. Persistent storage - EFS replaces the Azure Files share
+  # 3. Persistent storage - EFS holds the SQLite file
   # =========================================================================
   FileSystem:
     Type: AWS::EFS::FileSystem
