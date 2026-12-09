@@ -147,3 +147,7 @@ infra/        CloudFormation: VPC, ALB, ECS Fargate, EFS, Cloud Map, IAM, logs; 
 ## Credits
 
 Started from a starter template that provided the FastAPI and Gradio skeleton, a two-tool demo agent, and the CloudFormation and GitHub Actions deployment. My additions: the planning model and its back-test, the demand and supplier data, the new tool set and agent loop, the eval harness, request-level latency and token logging, tests and CI, and the fixes listed in the commit history.
+
+## License
+
+MIT for the original work in this repository, see [LICENSE](LICENSE). Files derived from the starter template are listed in [NOTICE](NOTICE) and keep their original terms.

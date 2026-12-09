@@ -8,7 +8,7 @@ Description: >
 Parameters:
   GitHubRepo:
     Type: String
-    Description: GitHub repository allowed to deploy, as owner/name (e.g. shivank101/inventory-agent-aws)
+    Description: GitHub repository allowed to deploy, as owner/name (e.g. yugandhard007/inventory-agent-aws)
     AllowedPattern: "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
     ConstraintDescription: must be owner/name
 

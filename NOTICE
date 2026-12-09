@@ -1,0 +1,18 @@
+Third-party starter template
+
+This project began from a starter template (first commit in the history) that
+provided a FastAPI and Gradio skeleton, a two-tool demo agent, and the AWS
+deployment. The files below are derived from that template, with the changes
+shown in the commit history. They remain under the template author's terms and
+are not covered by the MIT licence in LICENSE:
+
+  infra/inventory-stack.yaml
+  infra/github-oidc.yaml
+  .github/workflows/deploy.yml
+  .github/workflows/destroy.yml
+  frontend/app.py, frontend/Dockerfile, frontend/requirements.txt
+  docker-compose.yaml, .dockerignore
+
+Everything else (planning model, agent loop and tools, data generator and data,
+back-test, eval harness, tests, CI workflow, backend API, schema and Dockerfile
+as rewritten, documentation) is original work under the MIT licence.
