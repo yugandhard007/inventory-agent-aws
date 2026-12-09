@@ -1,0 +1,41 @@
+sku_id,name,category,supplier_id,lead_time_mean,lead_time_std,unit_cost,order_cost,holding_rate,moq
+SKU001,Beverages item 001,beverages,SUP06,21,3.28,1.17,40.0,0.25,48
+SKU002,Beverages item 002,beverages,SUP01,21,4.56,1.18,40.0,0.25,12
+SKU003,Beverages item 003,beverages,SUP03,14,3.34,2.49,80.0,0.25,48
+SKU004,Beverages item 004,beverages,SUP05,14,1.96,1.76,25.0,0.25,1
+SKU005,Beverages item 005,beverages,SUP01,7,2.31,1.8,40.0,0.25,24
+SKU006,Beverages item 006,beverages,SUP04,5,0.74,1.91,80.0,0.25,1
+SKU007,Beverages item 007,beverages,SUP03,14,1.94,1.11,80.0,0.25,48
+SKU008,Beverages item 008,beverages,SUP05,5,1.43,0.77,25.0,0.25,24
+SKU009,Snacks item 009,snacks,SUP05,14,3.49,0.93,60.0,0.25,12
+SKU010,Snacks item 010,snacks,SUP03,10,1.95,2.95,40.0,0.25,24
+SKU011,Snacks item 011,snacks,SUP05,7,0.96,1.77,40.0,0.25,1
+SKU012,Snacks item 012,snacks,SUP04,3,0.46,2.28,25.0,0.25,12
+SKU013,Snacks item 013,snacks,SUP07,7,2.18,2.88,60.0,0.25,48
+SKU014,Snacks item 014,snacks,SUP05,21,6.97,2.02,25.0,0.25,1
+SKU015,Snacks item 015,snacks,SUP08,7,1.36,1.7,25.0,0.25,1
+SKU016,Snacks item 016,snacks,SUP01,14,3.32,1.51,40.0,0.25,48
+SKU017,Personal Care item 017,personal_care,SUP01,3,0.39,8.77,25.0,0.25,24
+SKU018,Personal Care item 018,personal_care,SUP04,14,2.6,6.13,40.0,0.25,24
+SKU019,Personal Care item 019,personal_care,SUP03,21,6.87,3.06,40.0,0.25,48
+SKU020,Personal Care item 020,personal_care,SUP01,5,0.67,4.93,80.0,0.25,48
+SKU021,Personal Care item 021,personal_care,SUP01,21,4.79,7.08,25.0,0.25,1
+SKU022,Personal Care item 022,personal_care,SUP02,5,0.93,8.64,80.0,0.25,24
+SKU023,Personal Care item 023,personal_care,SUP03,21,4.43,8.86,25.0,0.25,24
+SKU024,Personal Care item 024,personal_care,SUP05,21,5.15,4.99,80.0,0.25,48
+SKU025,Home Cleaning item 025,home_cleaning,SUP04,7,1.45,4.36,60.0,0.25,48
+SKU026,Home Cleaning item 026,home_cleaning,SUP03,14,3.91,4.96,80.0,0.25,48
+SKU027,Home Cleaning item 027,home_cleaning,SUP03,5,0.56,2.67,40.0,0.25,48
+SKU028,Home Cleaning item 028,home_cleaning,SUP07,14,3.08,4.77,40.0,0.25,24
+SKU029,Home Cleaning item 029,home_cleaning,SUP03,7,1.8,4.99,25.0,0.25,1
+SKU030,Home Cleaning item 030,home_cleaning,SUP01,14,4.25,5.51,80.0,0.25,1
+SKU031,Home Cleaning item 031,home_cleaning,SUP08,21,4.85,6.54,40.0,0.25,1
+SKU032,Home Cleaning item 032,home_cleaning,SUP01,5,0.81,2.53,80.0,0.25,24
+SKU033,Electronics Acc item 033,electronics_acc,SUP01,5,1.35,6.72,40.0,0.25,1
+SKU034,Electronics Acc item 034,electronics_acc,SUP06,5,1.32,26.77,80.0,0.25,1
+SKU035,Electronics Acc item 035,electronics_acc,SUP02,5,1.5,38.64,80.0,0.25,1
+SKU036,Electronics Acc item 036,electronics_acc,SUP07,21,2.69,27.3,40.0,0.25,1
+SKU037,Electronics Acc item 037,electronics_acc,SUP07,3,0.9,10.39,80.0,0.25,1
+SKU038,Electronics Acc item 038,electronics_acc,SUP05,14,3.64,26.72,60.0,0.25,1
+SKU039,Electronics Acc item 039,electronics_acc,SUP01,14,4.28,33.32,40.0,0.25,1
+SKU040,Electronics Acc item 040,electronics_acc,SUP04,5,0.7,6.91,80.0,0.25,1
