@@ -1,0 +1,7 @@
+# tests, evals and data generation (not needed in the containers)
+pytest>=8
+httpx>=0.27
+ruff>=0.8
+numpy>=1.26
+pandas>=2.2
+matplotlib>=3.8

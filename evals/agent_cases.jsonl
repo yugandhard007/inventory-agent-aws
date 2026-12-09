@@ -1,0 +1,26 @@
+{"id": "reorder_01", "kind": "reorder_decision", "query": "Should I reorder SKU014?", "sku_id": "SKU014", "service_level": 0.95, "expect_tool": "recommend_reorder"}
+{"id": "reorder_02", "kind": "reorder_decision", "query": "Do we need to place an order for SKU029 today?", "sku_id": "SKU029", "service_level": 0.95, "expect_tool": "recommend_reorder"}
+{"id": "reorder_03", "kind": "reorder_decision", "query": "How much of SKU008 should I buy?", "sku_id": "SKU008", "service_level": 0.95, "expect_tool": "recommend_reorder"}
+{"id": "reorder_04", "kind": "reorder_decision", "query": "sku037 - order or not?", "sku_id": "SKU037", "service_level": 0.95, "expect_tool": "recommend_reorder"}
+{"id": "reorder_05", "kind": "reorder_decision", "query": "Is SKU003 close to its reorder point? Should we order?", "sku_id": "SKU003", "service_level": 0.95, "expect_tool": "recommend_reorder"}
+{"id": "reorder_06", "kind": "reorder_decision", "query": "Should I reorder SKU001?", "sku_id": "SKU001", "service_level": 0.95, "expect_tool": "recommend_reorder"}
+{"id": "reorder_07", "kind": "reorder_decision", "query": "Is it time to restock SKU007?", "sku_id": "SKU007", "service_level": 0.95, "expect_tool": "recommend_reorder"}
+{"id": "reorder_08", "kind": "reorder_decision", "query": "Do I need more stock of SKU033 this week?", "sku_id": "SKU033", "service_level": 0.95, "expect_tool": "recommend_reorder"}
+{"id": "reorder_09", "kind": "reorder_decision", "query": "Any need to order SKU040?", "sku_id": "SKU040", "service_level": 0.95, "expect_tool": "recommend_reorder"}
+{"id": "reorder_10", "kind": "reorder_decision", "query": "What's the right order quantity for SKU019 right now?", "sku_id": "SKU019", "service_level": 0.95, "expect_tool": "recommend_reorder"}
+{"id": "reorder_11", "kind": "reorder_decision", "query": "Should we raise a PO for SKU024?", "sku_id": "SKU024", "service_level": 0.95, "expect_tool": "recommend_reorder"}
+{"id": "reorder_12", "kind": "reorder_decision", "query": "Reorder check for SKU012 please.", "sku_id": "SKU012", "service_level": 0.95, "expect_tool": "recommend_reorder"}
+{"id": "reorder_sl_01", "kind": "reorder_decision", "query": "Using a 98% service level, should I reorder SKU023?", "sku_id": "SKU023", "service_level": 0.98, "expect_tool": "recommend_reorder"}
+{"id": "reorder_sl_02", "kind": "reorder_decision", "query": "At 90% service, does SKU036 need an order?", "sku_id": "SKU036", "service_level": 0.9, "expect_tool": "recommend_reorder"}
+{"id": "risk_01", "kind": "at_risk", "query": "Which SKUs need to be reordered right now?", "category": null, "top_k": 3, "expect_tool": "list_at_risk_skus"}
+{"id": "risk_02", "kind": "at_risk", "query": "Which beverages need ordering this week?", "category": "beverages", "top_k": 2, "expect_tool": "list_at_risk_skus"}
+{"id": "risk_03", "kind": "at_risk", "query": "Give me the 3 most urgent items to reorder.", "category": null, "top_k": 3, "expect_tool": "list_at_risk_skus"}
+{"id": "risk_04", "kind": "at_risk", "query": "Anything in personal care running low?", "category": "personal_care", "top_k": 2, "expect_tool": "list_at_risk_skus"}
+{"id": "demand_01", "kind": "demand", "query": "What is the average daily demand for SKU033 over the last 60 days?", "sku_id": "SKU033", "window_days": 60, "expect_tool": "get_demand_stats"}
+{"id": "demand_02", "kind": "demand", "query": "How many units of SKU010 do we sell per day on average? Use 90 days.", "sku_id": "SKU010", "window_days": 90, "expect_tool": "get_demand_stats"}
+{"id": "demand_03", "kind": "demand", "query": "Average daily sales of SKU025 over the past 30 days?", "sku_id": "SKU025", "window_days": 30, "expect_tool": "get_demand_stats"}
+{"id": "manual_01", "kind": "manual", "query": "I have 50 units, demand is 8 per day and lead time is 5 days. Should I reorder?", "args": {"current_inventory": 50, "avg_daily_demand": 8, "lead_time_days": 5}, "expect_tool": "calculate_reorder_manual"}
+{"id": "manual_02", "kind": "manual", "query": "Stock is 30 units, we sell 10 a day, supplier takes 7 days. Reorder?", "args": {"current_inventory": 30, "avg_daily_demand": 10, "lead_time_days": 7}, "expect_tool": "calculate_reorder_manual"}
+{"id": "manual_03", "kind": "manual", "query": "200 on hand, 12/day demand, 10 day lead time: what should I do?", "args": {"current_inventory": 200, "avg_daily_demand": 12, "lead_time_days": 10}, "expect_tool": "calculate_reorder_manual"}
+{"id": "notfound_01", "kind": "not_found", "query": "Should I reorder SKU999?", "sku_id": "SKU999", "expect_tool": "recommend_reorder"}
+{"id": "notfound_02", "kind": "not_found", "query": "What's the demand for product ABC-123?", "sku_id": "ABC-123", "expect_tool": "get_demand_stats"}
