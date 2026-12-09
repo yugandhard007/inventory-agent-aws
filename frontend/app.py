@@ -1,13 +1,14 @@
 import os
 import uuid
+
+import gradio as gr
 import requests
 from dotenv import load_dotenv
-import gradio as gr
 
 load_dotenv()
 
 BACKEND_URL = os.getenv("BACKEND_URL", "http://localhost:8000")
-API_KEY = os.getenv("API_KEY", "dev-secret")
+API_KEY = os.getenv("API_KEY", "")
 HEADERS = {"X-API-Key": API_KEY}
 
 # One session ID per server instance (good enough for local/single-user)
@@ -38,7 +39,10 @@ def chat(user_message: str, history: list, sku_id: str) -> tuple[str, list]:
     try:
         resp = requests.post(f"{BACKEND_URL}/chat", json=payload, headers=HEADERS, timeout=60)
         resp.raise_for_status()
-        agent_reply = resp.json()["response"]
+        body = resp.json()
+        agent_reply = body["response"]
+        if body.get("tool_calls"):
+            agent_reply += f"\n\n<sub>tools: {' → '.join(body['tool_calls'])} · {body['latency_ms']} ms</sub>"
     except requests.exceptions.ConnectionError:
         agent_reply = "Error: Cannot reach the backend. Make sure the backend server is running."
     except requests.exceptions.HTTPError as e:
@@ -49,6 +53,22 @@ def chat(user_message: str, history: list, sku_id: str) -> tuple[str, list]:
     history.append({"role": "user", "content": user_message})
     history.append({"role": "assistant", "content": agent_reply})
     return "", history
+
+
+def at_risk_table() -> str:
+    try:
+        resp = requests.get(f"{BACKEND_URL}/at-risk", params={"limit": 15}, headers=HEADERS, timeout=30)
+        resp.raise_for_status()
+        data = resp.json()
+    except Exception as e:
+        return f"Error: {e}"
+    if not data["items"]:
+        return "No SKUs need a reorder right now."
+    lines = [f"**{data['count']} SKUs need a reorder** (most urgent first)\n",
+             "| SKU | On hand | Days of cover | Lead time | Order qty |", "|---|---:|---:|---:|---:|"]
+    for r in data["items"]:
+        lines.append(f"| {r['sku_id']} | {r['on_hand']} | {r['days_of_cover']:.1f} | {r['lead_time_mean']:.0f} | {r['order_qty']} |")
+    return "\n".join(lines)
 
 
 def lookup_sku(sku_id: str) -> str:
@@ -62,10 +82,10 @@ def lookup_sku(sku_id: str) -> str:
         data = resp.json()
         return (
             f"**{data['sku_id']}** — {data.get('name', 'N/A')}\n"
-            f"- Current Inventory: {data['current_inventory']} units\n"
-            f"- Avg Demand: {data['avg_demand']} units/day\n"
-            f"- Lead Time: {data['lead_time']} days\n"
-            f"- Safety Stock: {data['safety_stock']} units"
+            f"- Category: {data['category']} · Supplier: {data['supplier_id']}\n"
+            f"- On hand: {data['on_hand']} units · On order: {data['on_order']}\n"
+            f"- Lead time: {data['lead_time_mean']} ± {data['lead_time_std']} days · MOQ: {data['moq']}\n"
+            f"- Unit cost: {data['unit_cost']}"
         )
     except Exception as e:
         return f"Error: {e}"
@@ -85,11 +105,15 @@ with gr.Blocks(title="Inventory Planning Agent") as demo:
             lookup_btn = gr.Button("Lookup SKU")
             sku_info = gr.Markdown("Enter a SKU ID above and click Lookup.")
 
+            risk_btn = gr.Button("Show SKUs to reorder")
+            risk_out = gr.Markdown()
+
             gr.Markdown("### Example Questions")
             gr.Markdown(
-                "- Should I reorder SKU001?\n"
-                "- Inventory is 50, demand is 8/day, lead time is 5 days. What do I do?\n"
-                "- How much should I order for SKU002?"
+                "- Should I reorder SKU007?\n"
+                "- Which beverages need ordering this week?\n"
+                "- How has demand for SKU033 moved over the last 60 days?\n"
+                "- I have 50 units, demand is 8/day, lead time 5 days. What do I do?"
             )
 
         with gr.Column(scale=2):
@@ -116,6 +140,7 @@ with gr.Blocks(title="Inventory Planning Agent") as demo:
     )
     clear_btn.click(fn=lambda: ([], ""), outputs=[chatbot, msg_input])
     lookup_btn.click(fn=lookup_sku, inputs=[sku_input], outputs=[sku_info])
+    risk_btn.click(fn=at_risk_table, outputs=[risk_out])
 
 
 if __name__ == "__main__":
