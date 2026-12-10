@@ -2,6 +2,10 @@
 
 An LLM agent that tells a planner **what to reorder, when, and how much**, backed by real inventory maths rather than the model's guesses. Chat UI on Gradio, FastAPI backend, OpenAI tool calling, SQLite on EFS, deployed to **AWS ECS Fargate** with CloudFormation and a GitHub Actions pipeline (OIDC, no stored AWS keys).
 
+![Demo: at-risk SKUs, reorder decisions and what-if questions, answered live by Claude Haiku 5.5](docs/demo.gif)
+
+[Watch the full demo video (MP4)](docs/demo.mp4) · At-risk SKUs, reorder decisions and what-if questions, answered live by Claude Haiku 5.5.
+
 **Headline result (365-day back-test, 40 SKUs):** the agent's reorder policy keeps the same service as the simple rule it replaces (99.7 % vs 99.6 % fill rate) while holding **78 % less inventory** ($98k vs $448k) and cutting holding plus ordering cost by **77 %**.
 
 ![Back-test: service vs inventory held](docs/assets/backtest.png)
