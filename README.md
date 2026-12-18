@@ -2,6 +2,8 @@
 
 An LLM agent that tells a planner **what to reorder, when, and how much**, backed by real inventory maths rather than the model's guesses. Chat UI on Gradio, FastAPI backend, OpenAI tool calling, SQLite on EFS, deployed to **AWS ECS Fargate** with CloudFormation and a GitHub Actions pipeline (OIDC, no stored AWS keys).
 
+[Read the case study and watch the demo](https://yugandhard007.github.io/projects/inventory-agent-aws.html)
+
 ![Demo: at-risk SKUs, reorder decisions and what-if questions, answered live by Claude Haiku 5.5](docs/demo.gif)
 
 [Watch the full demo video (MP4)](docs/demo.mp4) · At-risk SKUs, reorder decisions and what-if questions, answered live by Claude Haiku 5.5.
